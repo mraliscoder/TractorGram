@@ -61,6 +61,8 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
+import network.zov.messenger.TractorUpdates;
+
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -154,6 +156,8 @@ import java.util.HashSet;
 public class SettingsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, ImageUpdater.ImageUpdaterDelegate, MainTabsActivity.TabFragmentDelegate, FactorAnimator.Target {
 
     private static final int ANIMATOR_ID_SEARCH_PAGE_VISIBLE = 0;
+    private static final int ID_CHECK_TRACTOR_UPDATES = 28;
+    private static final int ID_AUTO_TRACTOR_UPDATES = 29;
 
     private final BoolAnimator animatorSearchPageVisible = new BoolAnimator(ANIMATOR_ID_SEARCH_PAGE_VISIBLE,
             this, CubicBezierInterpolator.EASE_OUT_QUINT, 350);
@@ -840,6 +844,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         items.add(SettingCell.Factory.of(18, IconBackgroundColors.BLUE_LIGHT.top, IconBackgroundColors.BLUE_LIGHT.bottom, R.drawable.settings_faq, getString(R.string.TelegramFAQ)));
         items.add(SettingCell.Factory.of(23, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_features, getString(R.string.TelegramFeatures)));
         items.add(SettingCell.Factory.of(19, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_policy, getString(R.string.PrivacyPolicy)));
+        if (TractorUpdates.isEnabled()) {
+            items.add(UItem.asButton(ID_CHECK_TRACTOR_UPDATES, getString(R.string.TractorCheckUpdates)));
+            items.add(UItem.asCheck(ID_AUTO_TRACTOR_UPDATES, getString(R.string.TractorAutoUpdates))
+                    .setChecked(TractorUpdates.isAutomatic()));
+        }
 
         if (SharedSettings.experimentalSettingsAllowed.get()) {
             items.add(UItem.asShadow(null));
@@ -971,6 +980,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 break;
             case 19:
                 Browser.openUrl(getParentActivity(), LocaleController.getString(R.string.PrivacyPolicyUrl));
+                break;
+            case ID_CHECK_TRACTOR_UPDATES:
+                if (getParentActivity() instanceof LaunchActivity) {
+                    ((LaunchActivity) getParentActivity()).checkTractorUpdates(true);
+                }
+                break;
+            case ID_AUTO_TRACTOR_UPDATES:
+                TractorUpdates.setAutomatic(!TractorUpdates.isAutomatic());
+                listView.adapter.update(true);
                 break;
 
             case 20:

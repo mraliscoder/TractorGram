@@ -21,4 +21,9 @@
     <string name="TractorUpdateDetails">See the release page for what’s new.</string>
     <string name="TractorUpdateOpen">Open release page</string>
     <string name="TractorUpdateLater">Later</string>
+    <string name="TractorUpdateDownload">Update TractorGram</string>
+    <string name="TractorUpdateInstall">Install update</string>
+    <string name="TractorUpdateRetry">Retry download</string>
+    <string name="TractorUpdateDownloadFailed">Update download failed. Tap to retry.</string>
+    <string name="TractorUpdateCancelling">Cancelling download…</string>
 </resources>

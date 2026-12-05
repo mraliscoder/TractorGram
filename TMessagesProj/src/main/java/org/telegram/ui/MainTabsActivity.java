@@ -39,6 +39,8 @@ import androidx.core.math.MathUtils;
 import androidx.core.view.WindowInsetsCompat;
 
 import org.telegram.messenger.AndroidUtilities;
+import network.zov.messenger.TractorUpdates;
+
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.BuildConfig;
@@ -455,9 +457,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         updateLayoutWrapper = new UpdateLayoutWrapper(context);
         contentView.addView(updateLayoutWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
 
-        updateLayout = ApplicationLoader.applicationLoaderInstance.takeUpdateLayout(getParentActivity(), updateLayoutWrapper);
-        if (updateLayout != null) {
-            updateLayout.updateAppUpdateViews(currentAccount, false);
+        if (TractorUpdates.isEnabled()) {
+            updateLayoutWrapper.addView(new TractorUpdateBanner(getParentActivity()));
+        } else {
+            updateLayout = ApplicationLoader.applicationLoaderInstance.takeUpdateLayout(getParentActivity(), updateLayoutWrapper);
+            if (updateLayout != null) {
+                updateLayout.updateAppUpdateViews(currentAccount, false);
+            }
         }
 
         updateLayout();
@@ -997,7 +1003,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         navigationBarHeight = systemInsets.bottom;
         final boolean isUpdateLayoutVisible = updateLayoutWrapper.isUpdateLayoutVisible();
         final int updateLayoutHeight = isUpdateLayoutVisible ? dp(UpdateLayoutWrapper.HEIGHT) : 0;
-        updateLayoutWrapper.setPadding(0, 0, 0, navigationBarHeight);
+        updateLayoutWrapper.setPadding(systemInsets.left, 0, systemInsets.right, navigationBarHeight);
 
         ViewGroup.MarginLayoutParams lp;
         {

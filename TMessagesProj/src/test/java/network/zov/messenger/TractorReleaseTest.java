@@ -4,8 +4,13 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -31,6 +36,9 @@ public class TractorReleaseTest {
         assertEquals("13.2.3", result.versionName);
         assertEquals(TractorRelease.PAGE + "/tag/v13.2.3-73041", result.pageUrl);
         assertEquals("Bug fixes", result.notes);
+        assertEquals(TractorRelease.PAGE + "/download/v13.2.3-73041/app.apk", result.apkUrl);
+        assertEquals(APK_DIGEST, result.apkSha256);
+        assertEquals(1, result.apkSize);
     }
 
     @Test
@@ -92,6 +100,59 @@ public class TractorReleaseTest {
         assertFalse(TractorUpdates.automaticCheckDue(true, 2 * now, now));
         assertTrue(TractorUpdates.automaticCheckDue(true, 2 * now, 2 * now));
         assertTrue(TractorUpdates.automaticCheckDue(true, 3 * now, now));
+    }
+
+    @Test
+    public void cachedOfferPreservesTheAssetAndExpiresAfterInstallation() {
+        String tag = "v13.2.3-73041";
+        TractorRelease offer = TractorRelease.restore(tag, "Notes", APK_DIGEST, 456, INSTALLED);
+        assertNotNull(offer);
+        assertEquals("TractorGram-13.2.3-73041.apk", offer.filename());
+        assertEquals(456, offer.apkSize);
+        assertEquals(TractorRelease.PAGE + "/download/" + tag + "/app.apk", offer.apkUrl);
+        assertNull(TractorRelease.restore(tag, "Notes", APK_DIGEST, 456, UPDATE));
+        assertNull(TractorRelease.restore("../" + tag, "Notes", APK_DIGEST, 456, INSTALLED));
+        assertNull(TractorRelease.restore(tag, "Notes", APK_DIGEST, 0, INSTALLED));
+    }
+
+    @Test
+    public void releaseAssetRedirectOnlyAllowsGithubStorage() throws Exception {
+        URL base = new URL(TractorRelease.PAGE);
+        URL allowed = TractorUpdates.assetRedirect(base, "https://release-assets.githubusercontent.com/download/key");
+        assertNotNull(allowed);
+        assertEquals("release-assets.githubusercontent.com", allowed.getHost());
+        assertNull(TractorUpdates.assetRedirect(base, "http://release-assets.githubusercontent.com/download/key"));
+        assertNull(TractorUpdates.assetRedirect(base, "https://release-assets.githubusercontent.com.example.org/download/key"));
+        assertNull(TractorUpdates.assetRedirect(base, "https://example.org/download/key"));
+        assertNull(TractorUpdates.assetRedirect(base, "/download/key"));
+    }
+
+    @Test
+    public void downloadRejectsPartialTamperedOversizedAndCancelledPayloads() throws Exception {
+        byte[] expected = new byte[128 * 1024];
+        Arrays.fill(expected, (byte) 15);
+        TractorRelease release = TractorRelease.restore("v13.2.3-73041", "", TractorRelease.sha256(expected),
+                expected.length, INSTALLED);
+        ArrayList<Integer> progress = new ArrayList<>();
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        TractorUpdateDownload.copyAndVerify(new ByteArrayInputStream(expected), output, release, () -> false, progress::add);
+        assertArrayEquals(expected, output.toByteArray());
+        assertEquals(Arrays.asList(50, 100), progress);
+
+        byte[] tampered = expected.clone();
+        tampered[0] = 0;
+        assertFailedTransfer(release, tampered);
+        assertFailedTransfer(release, Arrays.copyOf(expected, expected.length - 1));
+        assertFailedTransfer(release, Arrays.copyOf(expected, expected.length + 1));
+        progress.clear();
+        assertThrows(IOException.class, () -> TractorUpdateDownload.copyAndVerify(new ByteArrayInputStream(expected),
+                new ByteArrayOutputStream(), release, () -> !progress.isEmpty(), progress::add));
+        assertEquals(Arrays.asList(50), progress);
+    }
+
+    private void assertFailedTransfer(TractorRelease release, byte[] payload) {
+        assertThrows(IOException.class, () -> TractorUpdateDownload.copyAndVerify(new ByteArrayInputStream(payload),
+                new ByteArrayOutputStream(), release, () -> false, value -> {}));
     }
 
     private void assertRejected(JSONObject metadata) throws Exception {

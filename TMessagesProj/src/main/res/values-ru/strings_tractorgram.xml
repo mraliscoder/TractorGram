@@ -17,4 +17,9 @@
     <string name="TractorUpdateDetails">Список изменений доступен на странице выпуска.</string>
     <string name="TractorUpdateOpen">Открыть страницу выпуска</string>
     <string name="TractorUpdateLater">Позже</string>
+    <string name="TractorUpdateDownload">Обновить TractorGram</string>
+    <string name="TractorUpdateInstall">Установить обновление</string>
+    <string name="TractorUpdateRetry">Повторить загрузку</string>
+    <string name="TractorUpdateDownloadFailed">Не удалось загрузить обновление. Нажмите, чтобы повторить.</string>
+    <string name="TractorUpdateCancelling">Отмена загрузки…</string>
 </resources>

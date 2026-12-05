@@ -12,6 +12,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.NotificationCenter;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -31,6 +32,10 @@ public final class TractorUpdates {
     private static final String NEXT_CHECK = "nextCheck";
     private static final String DEFERRED_CODE = "deferredCode";
     private static final String DEFERRED_AT = "deferredAt";
+    private static final String OFFER_TAG = "offerTag";
+    private static final String OFFER_NOTES = "offerNotes";
+    private static final String OFFER_DIGEST = "offerDigest";
+    private static final String OFFER_SIZE = "offerSize";
 
     // Check and UI state are confined to the main thread. The worker only handles the request.
     private static boolean checking;
@@ -38,7 +43,8 @@ public final class TractorUpdates {
     private static boolean lastCheckFailed;
     private static Callback waitingManualCheck;
     private static TractorRelease latest;
-    private static int lastOfferedCode;
+    private static boolean loadedOffer;
+    private static TractorRelease manualOffer;
 
     private TractorUpdates() {
     }
@@ -62,24 +68,69 @@ public final class TractorUpdates {
 
     public static void setAutomatic(boolean enabled) {
         preferences().edit().putBoolean(AUTO, enabled).apply();
+        notifyChanged();
     }
 
-    public static TractorRelease automaticOffer() {
-        if (latest == null || !isAutomatic() || latest.versionCode == lastOfferedCode) {
+    public static TractorRelease offer() {
+        if (manualOffer != null) {
+            return manualOffer;
+        }
+        if (!isAutomatic()) {
             return null;
         }
+        loadOffer();
         SharedPreferences prefs = preferences();
-        return TractorRelease.offerAutomatically(latest.versionCode, prefs.getInt(DEFERRED_CODE, 0),
+        return latest != null && TractorRelease.offerAutomatically(latest.versionCode, prefs.getInt(DEFERRED_CODE, 0),
                 prefs.getLong(DEFERRED_AT, 0), System.currentTimeMillis()) ? latest : null;
     }
 
-    public static void offered(TractorRelease release) {
-        lastOfferedCode = release.versionCode;
+    public static void showManually(TractorRelease release) {
+        manualOffer = release;
+        notifyChanged();
     }
 
     public static void defer(TractorRelease release) {
         long now = System.currentTimeMillis();
+        manualOffer = null;
         preferences().edit().putInt(DEFERRED_CODE, release.versionCode).putLong(DEFERRED_AT, now).apply();
+        notifyChanged();
+    }
+
+    static void notifyChanged() {
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.tractorUpdateStateChanged);
+    }
+
+    private static void loadOffer() {
+        if (loadedOffer) {
+            return;
+        }
+        loadedOffer = true;
+        Context context = ApplicationLoader.applicationContext;
+        SharedPreferences prefs = preferences();
+        try {
+            int installedCode = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionCode;
+            latest = TractorRelease.restore(prefs.getString(OFFER_TAG, ""), prefs.getString(OFFER_NOTES, ""),
+                    prefs.getString(OFFER_DIGEST, ""), prefs.getLong(OFFER_SIZE, 0), installedCode);
+        } catch (PackageManager.NameNotFoundException ignored) {
+        }
+    }
+
+    private static void storeOffer(TractorRelease release) {
+        latest = release;
+        loadedOffer = true;
+        if (manualOffer != null) {
+            manualOffer = release;
+        }
+        SharedPreferences.Editor editor = preferences().edit().putLong(NEXT_CHECK, System.currentTimeMillis() + CHECK_INTERVAL_MILLIS);
+        if (release == null) {
+            editor.remove(OFFER_TAG).remove(OFFER_NOTES).remove(OFFER_DIGEST).remove(OFFER_SIZE);
+        } else {
+            editor.putString(OFFER_TAG, release.pageUrl.substring(release.pageUrl.lastIndexOf('/') + 1))
+                    .putString(OFFER_NOTES, release.notes).putString(OFFER_DIGEST, release.apkSha256)
+                    .putLong(OFFER_SIZE, release.apkSize);
+        }
+        editor.apply();
+        notifyChanged();
     }
 
     public static void check(boolean manual, Callback callback) {
@@ -122,15 +173,16 @@ public final class TractorUpdates {
                 checking = false;
                 lastCheckFailed = error;
                 if (!error) {
-                    latest = result;
-                    preferences().edit().putLong(NEXT_CHECK, System.currentTimeMillis() + CHECK_INTERVAL_MILLIS).apply();
+                    storeOffer(result);
                 }
                 Callback queued = waitingManualCheck;
                 waitingManualCheck = null;
                 if (queued != null) {
                     queued.completed(result, error);
                 }
-                callback.completed(result, error);
+                if (callback != null) {
+                    callback.completed(result, error);
+                }
             });
         }, "TractorGramReleaseCheck").start();
     }
@@ -142,11 +194,8 @@ public final class TractorUpdates {
     @SuppressWarnings("deprecation")
     private static TractorRelease findRelease() throws IOException, JSONException, PackageManager.NameNotFoundException {
         Context context = ApplicationLoader.applicationContext;
-        PackageInfo installed = context.getPackageManager().getPackageInfo(context.getPackageName(),
-                Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES);
-        Signature[] signers = Build.VERSION.SDK_INT >= 28
-                ? installed.signingInfo == null ? null : installed.signingInfo.getApkContentsSigners()
-                : installed.signatures;
+        PackageInfo installed = context.getPackageManager().getPackageInfo(context.getPackageName(), signingFlags());
+        Signature[] signers = signers(installed);
         if (signers == null || signers.length != 1) {
             return null;
         }
@@ -156,6 +205,19 @@ public final class TractorUpdates {
         return TractorRelease.find(releases, context.getPackageName(), installed.versionCode, Build.VERSION.SDK_INT,
                 Build.SUPPORTED_ABIS, TractorRelease.sha256(signers[0].toByteArray()),
                 url -> fetch(new URL(url), 16 * 1024, true, deadline));
+    }
+
+    @SuppressWarnings("deprecation")
+    static int signingFlags() {
+        return Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+    }
+
+    @SuppressWarnings("deprecation")
+    static Signature[] signers(PackageInfo info) {
+        if (Build.VERSION.SDK_INT >= 28) {
+            return info.signingInfo == null ? null : info.signingInfo.getApkContentsSigners();
+        }
+        return info.signatures;
     }
 
     private static byte[] fetch(URL url, int limit, boolean asset, long deadline) throws IOException {
@@ -171,15 +233,9 @@ public final class TractorUpdates {
                     connection.setRequestProperty("Accept", "application/vnd.github+json");
                 }
                 int status = connection.getResponseCode();
-                if (asset && (status == 301 || status == 302 || status == 303 || status == 307 || status == 308)) {
-                    String location = connection.getHeaderField("Location");
-                    if (location == null) {
-                        return null;
-                    }
-                    url = new URL(url, location);
-                    String host = url.getHost();
-                    if (!"https".equals(url.getProtocol()) || url.getUserInfo() != null || url.getPort() != -1 ||
-                            !("release-assets.githubusercontent.com".equals(host) || "objects.githubusercontent.com".equals(host))) {
+                if (asset && isRedirect(status)) {
+                    url = assetRedirect(url, connection.getHeaderField("Location"));
+                    if (url == null) {
                         return null;
                     }
                     continue;
@@ -211,6 +267,23 @@ public final class TractorUpdates {
             }
         }
         return null;
+    }
+
+    static boolean isRedirect(int status) {
+        return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+    }
+
+    static URL assetRedirect(URL base, String location) throws IOException {
+        if (location == null) {
+            return null;
+        }
+        URL url = new URL(base, location);
+        String host = url.getHost();
+        if (!"https".equals(url.getProtocol()) || url.getUserInfo() != null || url.getPort() != -1 ||
+                !("release-assets.githubusercontent.com".equals(host) || "objects.githubusercontent.com".equals(host))) {
+            return null;
+        }
+        return url;
     }
 
     private static int requestTimeout(long deadline) throws IOException {

@@ -1304,18 +1304,17 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (!TractorUpdates.isEnabled()) {
             return;
         }
-        if (manual) {
-            showTractorUpdateStatus(R.string.TractorUpdateChecking);
-        } else {
-            showTractorUpdate(TractorUpdates.automaticOffer());
+        if (!manual) {
+            TractorUpdates.check(false, null);
+            return;
         }
-        TractorUpdates.check(manual, (release, failed) -> {
+        showTractorUpdateStatus(R.string.TractorUpdateChecking);
+        TractorUpdates.check(true, (release, failed) -> {
             if (!canShowTractorUpdate()) {
                 return;
             }
-            if (!manual) {
-                showTractorUpdate(TractorUpdates.automaticOffer());
-            } else if (release != null) {
+            if (release != null) {
+                TractorUpdates.showManually(release);
                 showTractorUpdate(release);
             } else {
                 showTractorUpdateStatus(failed ? R.string.TractorUpdateUnavailable : R.string.TractorUpdateNone);
@@ -1348,7 +1347,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 .setOnCancelListener(dialog -> TractorUpdates.defer(release))
                 .setOnDismissListener(dialog -> tractorUpdateDialog = null)
                 .create();
-        TractorUpdates.offered(release);
         tractorUpdateDialog.show();
     }
 

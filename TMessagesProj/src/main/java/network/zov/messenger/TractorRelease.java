@@ -28,11 +28,17 @@ public final class TractorRelease {
     public final String versionName;
     public final String pageUrl;
     public final String notes;
+    final String apkUrl;
+    final String apkSha256;
+    final long apkSize;
 
-    private TractorRelease(int versionCode, String versionName, String tag, String notes) {
+    private TractorRelease(int versionCode, String versionName, String tag, String notes, String apkSha256, long apkSize) {
         this.versionCode = versionCode;
         this.versionName = versionName;
         pageUrl = PAGE + "/tag/" + tag;
+        apkUrl = assetUrl(tag, APK);
+        this.apkSha256 = apkSha256;
+        this.apkSize = apkSize;
         String text = notes.replaceAll("[\\p{Cc}\\p{Cf}&&[^\\n\\t]]", "").trim();
         notes = text.codePointCount(0, text.length()) <= 450 ? text : text.substring(0, text.offsetByCodePoints(0, 450)).trim() + "…";
         this.notes = notes;
@@ -62,10 +68,11 @@ public final class TractorRelease {
                     !(PAGE + "/tag/" + tag).equals(release.optString("html_url"))) {
                 continue;
             }
-            String apkDigest = assetDigest(release.optJSONArray("assets"), tag, APK);
+            JSONObject apkAsset = verifiedAsset(release.optJSONArray("assets"), tag, APK);
             String metadataDigest = assetDigest(release.optJSONArray("assets"), tag, METADATA);
-            if (apkDigest != null && metadataDigest != null) {
-                candidates.add(new Candidate((int) code, matcher.group(1), tag, commit, apkDigest,
+            if (apkAsset != null && metadataDigest != null) {
+                candidates.add(new Candidate((int) code, matcher.group(1), tag, commit,
+                        apkAsset.optString("digest").substring(7), apkAsset.optLong("size"),
                         metadataDigest, release.optString("body", "")));
             }
         }
@@ -91,7 +98,8 @@ public final class TractorRelease {
                     candidate.apkDigest.equals(metadata.optString("apkSha256")) &&
                     signer.equals(metadata.optString("signerSha256")) &&
                     minSdk > 0 && minSdk <= sdk && supportsAbi(metadata.optJSONArray("abis"), deviceAbis)) {
-                return new TractorRelease(candidate.code, candidate.name, candidate.tag, candidate.notes);
+                return new TractorRelease(candidate.code, candidate.name, candidate.tag, candidate.notes,
+                        candidate.apkDigest, candidate.apkSize);
             }
         }
         return null;
@@ -124,6 +132,11 @@ public final class TractorRelease {
     }
 
     private static String assetDigest(JSONArray assets, String tag, String name) {
+        JSONObject asset = verifiedAsset(assets, tag, name);
+        return asset == null ? null : asset.optString("digest").substring(7);
+    }
+
+    private static JSONObject verifiedAsset(JSONArray assets, String tag, String name) {
         if (assets == null) {
             return null;
         }
@@ -136,7 +149,7 @@ public final class TractorRelease {
             if ("uploaded".equals(asset.optString("state")) && asset.optLong("size") > 0 &&
                     assetUrl(tag, name).equals(asset.optString("browser_download_url")) &&
                     digest.startsWith("sha256:") && SHA256.matcher(digest.substring(7)).matches()) {
-                return digest.substring(7);
+                return asset;
             }
         }
         return null;
@@ -148,15 +161,34 @@ public final class TractorRelease {
 
     static String sha256(byte[] bytes) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
-            StringBuilder hex = new StringBuilder(digest.length * 2);
-            for (byte value : digest) {
-                hex.append(String.format(Locale.ROOT, "%02x", value & 0xff));
-            }
-            return hex.toString();
+            return hex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    static String hex(byte[] digest) {
+        StringBuilder hex = new StringBuilder(digest.length * 2);
+        for (byte value : digest) {
+            hex.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+        }
+        return hex.toString();
+    }
+
+    String filename() {
+        return "TractorGram-" + versionName + "-" + versionCode + ".apk";
+    }
+
+    static TractorRelease restore(String tag, String notes, String digest, long size, int installedCode) {
+        Matcher matcher = TAG.matcher(tag);
+        if (!matcher.matches() || size <= 0 || !SHA256.matcher(digest).matches()) {
+            return null;
+        }
+        long code = Long.parseLong(matcher.group(2));
+        if (code <= installedCode || code > Integer.MAX_VALUE) {
+            return null;
+        }
+        return new TractorRelease((int) code, matcher.group(1), tag, notes, digest, size);
     }
 
     private static final class Candidate {
@@ -165,15 +197,17 @@ public final class TractorRelease {
         final String tag;
         final String commit;
         final String apkDigest;
+        final long apkSize;
         final String metadataDigest;
         final String notes;
 
-        Candidate(int code, String name, String tag, String commit, String apkDigest, String metadataDigest, String notes) {
+        Candidate(int code, String name, String tag, String commit, String apkDigest, long apkSize, String metadataDigest, String notes) {
             this.code = code;
             this.name = name;
             this.tag = tag;
             this.commit = commit;
             this.apkDigest = apkDigest;
+            this.apkSize = apkSize;
             this.metadataDigest = metadataDigest;
             this.notes = notes;
         }
