@@ -7,11 +7,12 @@ import os
 from pathlib import Path
 import re
 import subprocess
+from zipfile import ZipFile
 
 
 PACKAGE = "network.zov.messenger"
 PUBLISHED_SIGNER = "ecee5b126d9a6757b3f396557e8bcb6c73871592ba729e3333c0f409790c3159"
-PUBLISHED_CODE = 70381
+PUBLISHED_CODE = 73031
 UNIVERSAL_ABIS = {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}
 
 
@@ -52,6 +53,14 @@ def release_metadata(apk, build_tools, commit):
         raise ValueError("Expected the universal TractorGram app.apk")
     if info["versionCode"] <= PUBLISHED_CODE or info["versionCode"] % 10 != 1:
         raise ValueError("Expected a newer bundleAfat APK versionCode")
+    with ZipFile(apk) as archive:
+        native_files = set(archive.namelist())
+    app_abis = {
+        match[1] for path in native_files
+        if (match := re.fullmatch(r"lib/([^/]+)/libtmessages\.[0-9]+\.so", path))
+    }
+    if app_abis != UNIVERSAL_ABIS or not all(f"lib/{abi}/libtwidget.so" in native_files for abi in UNIVERSAL_ABIS):
+        raise ValueError("Expected TractorGram native libraries for all four release ABIs")
     if info["signerSha256"] != PUBLISHED_SIGNER:
         raise ValueError("APK signer differs from the published TractorGram release")
     if not re.fullmatch(r"[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}", info["versionName"]):
