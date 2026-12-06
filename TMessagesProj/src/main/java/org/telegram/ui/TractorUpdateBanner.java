@@ -24,6 +24,8 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 
 final class TractorUpdateBanner extends FrameLayout implements NotificationCenter.NotificationCenterDelegate {
+    static final int HEIGHT = 34;
+
     private final LinearLayout action;
     private final ImageView icon;
     private final TextView title;
@@ -38,11 +40,11 @@ final class TractorUpdateBanner extends FrameLayout implements NotificationCente
 
         LinearLayout row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        addView(row, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, UpdateLayoutWrapper.HEIGHT, Gravity.TOP));
+        addView(row, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, HEIGHT, Gravity.TOP));
 
         action = new LinearLayout(activity);
         action.setGravity(Gravity.CENTER_VERTICAL);
-        action.setPaddingRelative(dp(16), 0, dp(8), 0);
+        action.setPaddingRelative(dp(12), 0, dp(6), 0);
         row.addView(action, new LinearLayout.LayoutParams(0, LayoutHelper.MATCH_PARENT, 1));
         action.setOnClickListener(v -> {
             if (release != null && TractorUpdateDownload.progress() < 0) {
@@ -57,38 +59,39 @@ final class TractorUpdateBanner extends FrameLayout implements NotificationCente
         icon = new ImageView(activity);
         icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         icon.setImageResource(R.drawable.msg_download);
-        action.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        action.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
 
         title = new TextView(activity);
-        title.setTextSize(15);
+        title.setTextSize(14);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1);
-        titleParams.setMarginStart(dp(10));
+        titleParams.setMarginStart(dp(8));
         action.addView(title, titleParams);
 
         version = new TextView(activity);
-        version.setTextSize(13);
+        version.setTextSize(12);
         version.setSingleLine(true);
         LinearLayout.LayoutParams versionParams = new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
         versionParams.setMarginStart(dp(8));
         action.addView(version, versionParams);
 
         close = new ImageView(activity);
-        close.setScaleType(ImageView.ScaleType.CENTER);
+        close.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        close.setPadding(dp(12), dp(7), dp(12), dp(7));
         close.setImageResource(R.drawable.msg_close);
         close.setOnClickListener(v -> {
             if (release != null) {
                 TractorUpdateDownload.close(release);
             }
         });
-        row.addView(close, new LinearLayout.LayoutParams(dp(48), LayoutHelper.MATCH_PARENT));
+        row.addView(close, new LinearLayout.LayoutParams(dp(44), LayoutHelper.MATCH_PARENT));
 
         progressBar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
         progressBar.setMax(100);
         progressBar.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        addView(progressBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 2, Gravity.TOP, 0,
-                UpdateLayoutWrapper.HEIGHT - 2, 0, 0));
+        addView(progressBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1, Gravity.TOP, 0,
+                HEIGHT - 1, 0, 0));
     }
 
     @Override

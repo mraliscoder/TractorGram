@@ -19,11 +19,21 @@ public class UpdateLayoutWrapper extends ViewGroup {
     public static final int HEIGHT = 44;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final int barHeight;
     private View updateLayout;
 
     public UpdateLayoutWrapper(@NonNull Context context) {
+        this(context, HEIGHT);
+    }
+
+    public UpdateLayoutWrapper(@NonNull Context context, int barHeight) {
         super(context);
+        this.barHeight = dp(barHeight);
         setClipToPadding(false);
+    }
+
+    public int getVisibleBarHeight() {
+        return isUpdateLayoutVisible() ? barHeight : 0;
     }
 
     @Override
@@ -42,7 +52,7 @@ public class UpdateLayoutWrapper extends ViewGroup {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         final boolean layoutVisible = isUpdateLayoutVisible();
         final int width = MeasureSpec.getSize(widthMeasureSpec);
-        final int height = layoutVisible ? (dp(HEIGHT) + getPaddingBottom()) : 0;
+        final int height = layoutVisible ? barHeight + getPaddingBottom() : 0;
 
         setMeasuredDimension(width, height);
 

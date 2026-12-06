@@ -454,10 +454,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsViewWrapper.setClipToPadding(false);
         contentView.addView(tabsViewWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
 
-        updateLayoutWrapper = new UpdateLayoutWrapper(context);
+        final boolean tractorUpdates = TractorUpdates.isEnabled();
+        updateLayoutWrapper = tractorUpdates ? new UpdateLayoutWrapper(context, TractorUpdateBanner.HEIGHT) : new UpdateLayoutWrapper(context);
         contentView.addView(updateLayoutWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
 
-        if (TractorUpdates.isEnabled()) {
+        if (tractorUpdates) {
             updateLayoutWrapper.addView(new TractorUpdateBanner(getParentActivity()));
         } else {
             updateLayout = ApplicationLoader.applicationLoaderInstance.takeUpdateLayout(getParentActivity(), updateLayoutWrapper);
@@ -1002,7 +1003,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         navigationBarHeight = systemInsets.bottom;
         final boolean isUpdateLayoutVisible = updateLayoutWrapper.isUpdateLayoutVisible();
-        final int updateLayoutHeight = isUpdateLayoutVisible ? dp(UpdateLayoutWrapper.HEIGHT) : 0;
+        final int updateLayoutHeight = updateLayoutWrapper.getVisibleBarHeight();
         updateLayoutWrapper.setPadding(systemInsets.left, 0, systemInsets.right, navigationBarHeight);
 
         ViewGroup.MarginLayoutParams lp;
@@ -1238,8 +1239,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private void checkUi_tabsPosition() {
-        final boolean isUpdateLayoutVisible = updateLayoutWrapper.isUpdateLayoutVisible();
-        final int updateLayoutHeight = isUpdateLayoutVisible ? dp(UpdateLayoutWrapper.HEIGHT) : 0;
+        final int updateLayoutHeight = updateLayoutWrapper.getVisibleBarHeight();
         final int normalY = -(updateLayoutHeight);
         final int hiddenY = normalY + dp(40);
 
@@ -1379,7 +1379,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             return;
         }
 
-        final int updateLayoutHeight = updateLayoutWrapper != null && updateLayoutWrapper.isUpdateLayoutVisible() ? dp(UpdateLayoutWrapper.HEIGHT) : 0;
+        final int updateLayoutHeight = updateLayoutWrapper == null ? 0 : updateLayoutWrapper.getVisibleBarHeight();
         final int bottom = contentView.getHeight() - navigationBarHeight - updateLayoutHeight - dp(DialogsActivity.MAIN_TABS_MARGIN);
         final int top = bottom - dp(DialogsActivity.MAIN_TABS_HEIGHT);
 
