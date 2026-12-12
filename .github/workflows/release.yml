@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - tractorgram-changes
-      # Exercise the complete build and S3 upload without publishing a release.
-      - codex/s3-release-artifacts
 
 permissions:
   contents: read
@@ -89,8 +87,7 @@ jobs:
           region: ${{ vars.S3_REGION || 'us-east-1' }}
           public-base-url: ${{ vars.S3_PUBLIC_BASE_URL }}
 
-      - name: Verify the S3 downloads in the test build
-        if: github.ref != 'refs/heads/tractorgram-changes'
+      - name: Verify the S3 downloads
         env:
           S3_ARTIFACTS: ${{ steps.artifacts.outputs.artifacts }}
         run: |
@@ -143,7 +140,14 @@ jobs:
           test "$(jq -er '.apk' release/update.json)" = app.apk
           tag="v${version}-${code}"
           remote_tag=$(git ls-remote --tags "https://github.com/$GH_REPO.git" "refs/tags/$tag")
-          test -z "$remote_tag"
+          if test -n "$remote_tag"; then
+            gh api "repos/$GH_REPO/releases/tags/$tag" | jq -e --arg tag "$tag" \
+              '.tag_name == $tag and .draft == false and .prerelease == false'
+            echo "::notice::Release $tag is already published; this verified build is available in S3."
+            printf 'Release `%s` is already published. This build was uploaded to S3; increment the app version to publish a new GitHub release.\n' \
+              "$tag" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
 
           # Published clients discover the update using the original asset name.
           cp -- "$apk" release/app.apk

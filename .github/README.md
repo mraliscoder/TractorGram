@@ -17,13 +17,15 @@ The bucket must exist and the credentials must allow uploads. Summary links
 require a bucket policy or download gateway that permits reads. Configure
 retention on the bucket; the workflow no longer sets GitHub artifact retention.
 
-The same job publishes the verified local files to GitHub Releases after the
-S3 upload succeeds. It preserves the `app.apk` alias, versioned APK,
+The same job downloads every S3 artifact and compares its size and SHA-512
+with the local file and action output before publishing to GitHub Releases.
+It preserves the `app.apk` alias, versioned APK,
 `update.json`, commit and digest checks, and post-publication download checks.
 No files pass through GitHub Actions artifact storage. The job requires
 `contents: write` to create the release.
 
-Pushes to `codex/s3-release-artifacts` run the same signed build, APK verification,
-and S3 upload, then download every S3 artifact and compare its size and SHA-512
-with the local file and action output. This branch skips GitHub Release
-publishing, so the existing application version can be tested again.
+If the version's tag already exists, the workflow confirms that it has a
+published stable GitHub release and leaves its tag and assets intact. The new
+build remains available in S3. Increment the app version to publish a new
+GitHub release. An existing tag without a published stable release fails the
+workflow for investigation.
